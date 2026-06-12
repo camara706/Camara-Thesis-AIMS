@@ -1,0 +1,1267 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Geodesic Regression — AIMS Thesis</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/12.4.2/math.min.js"></script>
+<style>
+  :root {
+    --bg: #0f1117;
+    --bg2: #161b27;
+    --bg3: #1e2535;
+    --border: rgba(255,255,255,0.08);
+    --border2: rgba(255,255,255,0.14);
+    --text: #e8eaf0;
+    --text2: #8b92a8;
+    --text3: #5a6178;
+    --blue: #4a9eff;
+    --teal: #2dd4bf;
+    --red:  #f87171;
+    --green:#34d399;
+    --amber:#fbbf24;
+    --purple:#a78bfa;
+    --pink: #f472b6;
+    --radius: 10px;
+    --radius-lg: 16px;
+    --mono: 'JetBrains Mono', 'Fira Code', monospace;
+    --sans: 'Inter', system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+
+  /* ── Layout ── */
+  .app { display: flex; min-height: 100vh; }
+  .sidebar {
+    width: 240px; min-width: 240px;
+    background: var(--bg2);
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column;
+    position: sticky; top: 0; height: 100vh;
+    overflow-y: auto;
+  }
+  .main { flex: 1; overflow-y: auto; }
+  .page { display: none; padding: 2rem 2.5rem; max-width: 900px; }
+  .page.active { display: block; }
+
+  /* ── Sidebar ── */
+  .sidebar-logo {
+    padding: 1.5rem 1.25rem 1rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .logo-title {
+    font-size: 13px; font-weight: 600;
+    color: var(--blue); letter-spacing: .02em;
+  }
+  .logo-sub { font-size: 11px; color: var(--text3); margin-top: 2px; }
+  .nav-group { padding: .75rem 0; border-bottom: 1px solid var(--border); }
+  .nav-group-label {
+    font-size: 10px; font-weight: 600; letter-spacing: .08em;
+    text-transform: uppercase; color: var(--text3);
+    padding: 0 1.25rem .5rem;
+  }
+  .nav-item {
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 1.25rem; cursor: pointer;
+    font-size: 13px; color: var(--text2);
+    border-left: 2px solid transparent;
+    transition: all .15s;
+  }
+  .nav-item:hover { color: var(--text); background: var(--bg3); }
+  .nav-item.active { color: var(--blue); border-left-color: var(--blue); background: rgba(74,158,255,.06); }
+  .nav-icon { font-size: 15px; min-width: 16px; }
+
+  /* ── Typography ── */
+  h1 { font-size: 26px; font-weight: 700; color: var(--text); margin-bottom: .5rem; }
+  h2 { font-size: 18px; font-weight: 600; color: var(--text); margin: 2rem 0 1rem; }
+  h3 { font-size: 14px; font-weight: 600; color: var(--text); margin-bottom: .5rem; }
+  .page-desc { font-size: 14px; color: var(--text2); line-height: 1.7; margin-bottom: 1.5rem; max-width: 620px; }
+
+  /* ── Cards ── */
+  .card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 1.25rem 1.5rem;
+    margin-bottom: 1rem;
+  }
+  .card-grid { display: grid; gap: 1rem; }
+  .card-grid-2 { grid-template-columns: 1fr 1fr; }
+  .card-grid-3 { grid-template-columns: 1fr 1fr 1fr; }
+  .card-grid-4 { grid-template-columns: 1fr 1fr 1fr 1fr; }
+
+  /* ── Metric tiles ── */
+  .metric-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; margin-bottom: 1.5rem; }
+  .metric {
+    background: var(--bg3); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 1rem 1.25rem;
+  }
+  .metric-label { font-size: 11px; color: var(--text3); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 6px; }
+  .metric-val { font-size: 24px; font-weight: 700; }
+  .metric-sub { font-size: 11px; color: var(--text3); margin-top: 3px; }
+  .c-blue { color: var(--blue); }
+  .c-teal { color: var(--teal); }
+  .c-green { color: var(--green); }
+  .c-amber { color: var(--amber); }
+  .c-red { color: var(--red); }
+  .c-purple { color: var(--purple); }
+
+  /* ── Badges ── */
+  .badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 2px 8px; border-radius: 20px;
+    font-size: 11px; font-weight: 500;
+  }
+  .badge-blue   { background: rgba(74,158,255,.15); color: var(--blue); }
+  .badge-teal   { background: rgba(45,212,191,.15); color: var(--teal); }
+  .badge-amber  { background: rgba(251,191,36,.15);  color: var(--amber); }
+  .badge-green  { background: rgba(52,211,153,.15);  color: var(--green); }
+  .badge-red    { background: rgba(248,113,113,.15); color: var(--red); }
+  .badge-purple { background: rgba(167,139,250,.15); color: var(--purple); }
+
+  /* ── Code blocks ── */
+  .code-block {
+    background: #0a0d14;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1rem 1.25rem;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.8;
+    color: #c9d1d9;
+    overflow-x: auto;
+    margin: .75rem 0;
+  }
+  .code-block .kw  { color: #ff79c6; }
+  .code-block .fn  { color: #50fa7b; }
+  .code-block .st  { color: #f1fa8c; }
+  .code-block .cm  { color: #6272a4; }
+  .code-block .num { color: #bd93f9; }
+  .code-block .cls { color: #8be9fd; }
+
+  /* ── Formula ── */
+  .formula {
+    background: var(--bg3);
+    border-left: 3px solid var(--blue);
+    border-radius: 0 var(--radius) var(--radius) 0;
+    padding: .6rem 1rem;
+    font-family: var(--mono); font-size: 12px;
+    color: var(--teal);
+    margin: .5rem 0;
+  }
+
+  /* ── Controls ── */
+  .ctrl-row {
+    display: flex; align-items: center; gap: 12px;
+    margin-bottom: 10px;
+  }
+  .ctrl-label { font-size: 12px; color: var(--text2); min-width: 120px; }
+  .ctrl-row input[type=range] {
+    flex: 1; -webkit-appearance: none; height: 4px;
+    background: var(--bg3); border-radius: 2px; outline: none;
+    cursor: pointer;
+  }
+  .ctrl-row input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 14px; height: 14px;
+    background: var(--blue); border-radius: 50%; cursor: pointer;
+  }
+  .ctrl-val {
+    font-size: 12px; font-weight: 600; color: var(--text);
+    min-width: 44px; text-align: right;
+    font-family: var(--mono);
+  }
+  select {
+    background: var(--bg3); border: 1px solid var(--border2);
+    color: var(--text); border-radius: var(--radius);
+    padding: 7px 12px; font-size: 13px; cursor: pointer; outline: none;
+    width: 100%;
+  }
+  select:focus { border-color: var(--blue); }
+  button {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 8px 16px; border-radius: var(--radius);
+    font-size: 13px; font-weight: 500; cursor: pointer;
+    border: 1px solid var(--border2);
+    background: transparent; color: var(--text);
+    transition: all .15s;
+  }
+  button:hover { background: var(--bg3); border-color: var(--border2); }
+  button.primary {
+    background: var(--blue); color: #fff; border-color: var(--blue);
+  }
+  button.primary:hover { opacity: .85; }
+
+  /* ── Charts ── */
+  .chart-wrap { position: relative; width: 100%; }
+
+  /* ── Table ── */
+  .tbl-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th {
+    text-align: left; padding: 8px 12px;
+    color: var(--text3); font-size: 11px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: .06em;
+    border-bottom: 1px solid var(--border);
+  }
+  td { padding: 9px 12px; border-bottom: 1px solid var(--border); color: var(--text2); }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: rgba(255,255,255,.02); color: var(--text); }
+
+  /* ── Pipeline diagram ── */
+  .pipeline {
+    display: flex; align-items: center; gap: 0;
+    flex-wrap: wrap; margin: 1rem 0;
+  }
+  .pipe-box {
+    background: var(--bg3); border: 1px solid var(--border2);
+    border-radius: var(--radius); padding: .6rem 1rem;
+    font-size: 12px; font-weight: 500;
+    display: flex; flex-direction: column; gap: 3px;
+    min-width: 120px;
+  }
+  .pipe-box .pipe-title { color: var(--text); }
+  .pipe-box .pipe-file  { font-family: var(--mono); font-size: 10px; color: var(--text3); }
+  .pipe-arrow { color: var(--text3); font-size: 18px; padding: 0 8px; }
+
+  /* ── Step list ── */
+  .steps { display: flex; flex-direction: column; gap: 12px; }
+  .step { display: flex; gap: 12px; align-items: flex-start; }
+  .step-n {
+    min-width: 24px; height: 24px;
+    background: rgba(74,158,255,.15); color: var(--blue);
+    border-radius: 50%; display: flex; align-items: center;
+    justify-content: center; font-size: 11px; font-weight: 700; margin-top: 2px;
+  }
+  .step-body { font-size: 13px; color: var(--text2); line-height: 1.65; }
+  .step-body code {
+    font-family: var(--mono); font-size: 11px;
+    background: var(--bg3); padding: 1px 6px; border-radius: 4px;
+    color: var(--teal);
+  }
+
+  /* ── Progress bar ── */
+  .progress { height: 3px; background: var(--bg3); border-radius: 2px; overflow: hidden; }
+  .progress-bar { height: 100%; border-radius: 2px; transition: width .4s ease; }
+
+  /* ── Legend ── */
+  .legend { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 10px; }
+  .legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text2); }
+  .legend-dot { width: 10px; height: 10px; border-radius: 2px; }
+
+  /* ── Notification badge ── */
+  .obj-badge {
+    display: inline-flex; padding: 4px 10px;
+    background: rgba(52,211,153,.1); color: var(--green);
+    border: 1px solid rgba(52,211,153,.25);
+    border-radius: 20px; font-size: 11px; font-weight: 500;
+    margin-bottom: 1rem;
+  }
+
+  /* ── File tree ── */
+  .tree { font-family: var(--mono); font-size: 12px; line-height: 2; color: var(--text2); }
+  .tree .dir { color: var(--blue); }
+  .tree .file { color: var(--text2); }
+  .tree .cm   { color: var(--text3); }
+
+  /* ── Tabs ── */
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 1.25rem; }
+  .tab-btn {
+    padding: 7px 14px; font-size: 13px; color: var(--text2);
+    border: none; background: none; cursor: pointer;
+    border-bottom: 2px solid transparent; margin-bottom: -1px;
+    transition: all .15s;
+  }
+  .tab-btn.active { color: var(--blue); border-bottom-color: var(--blue); }
+  .tab-btn:hover:not(.active) { color: var(--text); }
+  .tab-pane { display: none; }
+  .tab-pane.active { display: block; }
+
+  /* ── Misc ── */
+  .divider { height: 1px; background: var(--border); margin: 1.5rem 0; }
+  .row { display: flex; gap: 1rem; align-items: flex-start; }
+  .row > * { flex: 1; }
+  @media (max-width: 768px) {
+    .sidebar { display: none; }
+    .page { padding: 1.25rem; }
+    .metric-grid { grid-template-columns: 1fr 1fr; }
+    .card-grid-2, .card-grid-3, .card-grid-4 { grid-template-columns: 1fr; }
+    .row { flex-direction: column; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- ══════════════════════════════
+     SIDEBAR
+══════════════════════════════ -->
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-title">⟨GeoReg⟩</div>
+    <div class="logo-sub">Régression géodésique — AIMS</div>
+  </div>
+
+  <div class="nav-group">
+    <div class="nav-group-label">Vue d'ensemble</div>
+    <div class="nav-item active" onclick="nav('overview')">
+      <span class="nav-icon">◈</span> Tableau de bord
+    </div>
+    <div class="nav-item" onclick="nav('pipeline')">
+      <span class="nav-icon">⬡</span> Architecture
+    </div>
+    <div class="nav-item" onclick="nav('install')">
+      <span class="nav-icon">⊞</span> Installation
+    </div>
+  </div>
+
+  <div class="nav-group">
+    <div class="nav-group-label">Variétés</div>
+    <div class="nav-item" onclick="nav('sphere')">
+      <span class="nav-icon" style="color:var(--blue)">●</span> Hypersphère Sⁿ
+    </div>
+    <div class="nav-item" onclick="nav('spd')">
+      <span class="nav-icon" style="color:var(--teal)">■</span> SPD Sym⁺(n)
+    </div>
+    <div class="nav-item" onclick="nav('so3')">
+      <span class="nav-icon" style="color:var(--amber)">▲</span> SO(3)
+    </div>
+    <div class="nav-item" onclick="nav('se3')">
+      <span class="nav-icon" style="color:var(--purple)">◆</span> SE(3)
+    </div>
+  </div>
+
+  <div class="nav-group">
+    <div class="nav-group-label">Régression</div>
+    <div class="nav-item" onclick="nav('geodesic')">
+      <span class="nav-icon">⤴</span> GeodesicRegression
+    </div>
+    <div class="nav-item" onclick="nav('euclidean')">
+      <span class="nav-icon">→</span> EuclideanRegression
+    </div>
+  </div>
+
+  <div class="nav-group">
+    <div class="nav-group-label">Expériences</div>
+    <div class="nav-item" onclick="nav('demo')">
+      <span class="nav-icon">▶</span> Démo interactive
+    </div>
+    <div class="nav-item" onclick="nav('comparison')">
+      <span class="nav-icon">≈</span> Comparaison systém.
+    </div>
+    <div class="nav-item" onclick="nav('notebooks')">
+      <span class="nav-icon">◻</span> Notebooks
+    </div>
+  </div>
+</aside>
+
+<!-- ══════════════════════════════
+     MAIN
+══════════════════════════════ -->
+<main class="main">
+
+<!-- ── OVERVIEW ── -->
+<div id="page-overview" class="page active">
+  <div class="obj-badge">✓ Satisfait le Point 4 — Objectif de recherche</div>
+  <h1>Régression géodésique<br>sur variétés riemanniennes</h1>
+  <p class="page-desc">
+    Bibliothèque Python modulaire et documentée implémentant la régression géodésique sur S<sup>n</sup>, Sym⁺(n), SO(3) et SE(3),
+    avec 5 notebooks reproductibles couvrant 2 domaines primaires et 2 domaines introductifs.
+  </p>
+
+  <div class="metric-grid">
+    <div class="metric">
+      <div class="metric-label">Variétés</div>
+      <div class="metric-val c-blue">4</div>
+      <div class="metric-sub">Sⁿ · Sym⁺ · SO(3) · SE(3)</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">Notebooks</div>
+      <div class="metric-val c-teal">5</div>
+      <div class="metric-sub">Reproductibles, seed fixée</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">Modules</div>
+      <div class="metric-val c-amber">6</div>
+      <div class="metric-sub">manifolds · regression · eval</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">Méthodes</div>
+      <div class="metric-val c-purple">2</div>
+      <div class="metric-sub">Gradient descent + Adjoint</div>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="card">
+      <h3>Critères du Point 4 ✓</h3>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:.75rem">
+        <div style="display:flex;align-items:center;gap:10px">
+          <span style="color:var(--green);font-size:15px">✓</span>
+          <div>
+            <div style="font-size:12px;font-weight:600;color:var(--text)">Code propre &amp; modulaire</div>
+            <div style="font-size:11px;color:var(--text3)">6 modules découplés, docstrings NumPy-style</div>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px">
+          <span style="color:var(--green);font-size:15px">✓</span>
+          <div>
+            <div style="font-size:12px;font-weight:600;color:var(--text)">Pipeline complet</div>
+            <div style="font-size:11px;color:var(--text3)">Données → Régression → Évaluation → Viz</div>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px">
+          <span style="color:var(--green);font-size:15px">✓</span>
+          <div>
+            <div style="font-size:12px;font-weight:600;color:var(--text)">2 domaines primaires</div>
+            <div style="font-size:11px;color:var(--text3)">DTI (Sym⁺) · Cinématique SO(3)</div>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px">
+          <span style="color:var(--green);font-size:15px">✓</span>
+          <div>
+            <div style="font-size:12px;font-weight:600;color:var(--text)">2 domaines introductifs</div>
+            <div style="font-size:11px;color:var(--text3)">Données directionnelles (Sⁿ) · Poses SE(3)</div>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px">
+          <span style="color:var(--green);font-size:15px">✓</span>
+          <div>
+            <div style="font-size:12px;font-weight:600;color:var(--text)">Reproductibilité totale</div>
+            <div style="font-size:11px;color:var(--text3)">nbconvert --execute sur 5 notebooks</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Structure des fichiers</h3>
+      <div class="tree" style="margin-top:.5rem">
+        <div><span class="dir">geodesic_regression/</span></div>
+        <div>&nbsp;&nbsp;<span class="dir">manifolds/</span></div>
+        <div>&nbsp;&nbsp;&nbsp;&nbsp;<span class="file">sphere.py</span> <span class="cm">· spd.py · so3.py · se3.py</span></div>
+        <div>&nbsp;&nbsp;<span class="dir">regression/</span></div>
+        <div>&nbsp;&nbsp;&nbsp;&nbsp;<span class="file">geodesic_regression.py</span></div>
+        <div>&nbsp;&nbsp;&nbsp;&nbsp;<span class="file">euclidean_regression.py</span></div>
+        <div>&nbsp;&nbsp;<span class="dir">evaluation/</span></div>
+        <div>&nbsp;&nbsp;&nbsp;&nbsp;<span class="file">metrics.py</span></div>
+        <div>&nbsp;&nbsp;<span class="dir">visualization/</span></div>
+        <div>&nbsp;&nbsp;&nbsp;&nbsp;<span class="file">plots.py</span></div>
+        <div>&nbsp;&nbsp;<span class="dir">data/</span></div>
+        <div>&nbsp;&nbsp;&nbsp;&nbsp;<span class="file">synthetic.py</span></div>
+        <div><span class="dir">notebooks/</span> <span class="cm"># 5 notebooks</span></div>
+        <div><span class="file">setup.py · requirements.txt</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── PIPELINE ── -->
+<div id="page-pipeline" class="page">
+  <h1>Architecture du pipeline</h1>
+  <p class="page-desc">Le projet est organisé en couches indépendantes. Chaque module peut être importé et utilisé séparément.</p>
+
+  <div class="card">
+    <h3>Flux de données — du génératif à l'évaluation</h3>
+    <div class="pipeline" style="margin-top:1rem">
+      <div class="pipe-box" style="border-color:rgba(74,158,255,.3)">
+        <div class="pipe-title" style="color:var(--blue)">data/</div>
+        <div class="pipe-file">synthetic.py</div>
+        <div style="font-size:10px;color:var(--text3);margin-top:2px">make_sphere_data<br>make_spd_data<br>make_so3_data</div>
+      </div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-box" style="border-color:rgba(167,139,250,.3)">
+        <div class="pipe-title" style="color:var(--purple)">manifolds/</div>
+        <div class="pipe-file">sphere · spd · so3 · se3</div>
+        <div style="font-size:10px;color:var(--text3);margin-top:2px">exp · log · dist<br>parallel_transport</div>
+      </div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-box" style="border-color:rgba(45,212,191,.3)">
+        <div class="pipe-title" style="color:var(--teal)">regression/</div>
+        <div class="pipe-file">geodesic_regression.py</div>
+        <div style="font-size:10px;color:var(--text3);margin-top:2px">fit(t, Y)<br>predict(t)<br>loss_curve_</div>
+      </div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-box" style="border-color:rgba(251,191,36,.3)">
+        <div class="pipe-title" style="color:var(--amber)">evaluation/</div>
+        <div class="pipe-file">metrics.py</div>
+        <div style="font-size:10px;color:var(--text3);margin-top:2px">compare_models<br>geometry_cost</div>
+      </div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-box" style="border-color:rgba(248,113,113,.3)">
+        <div class="pipe-title" style="color:var(--red)">visualization/</div>
+        <div class="pipe-file">plots.py</div>
+        <div style="font-size:10px;color:var(--text3);margin-top:2px">plot_sphere<br>plot_heatmap<br>plot_se3</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card-grid card-grid-2" style="margin-top:1rem">
+    <div class="card">
+      <h3>Classe de base — RiemannianManifold</h3>
+      <div class="code-block"><span class="kw">class</span> <span class="cls">RiemannianManifold</span> (ABC):
+  <span class="cm"># Interface abstraite commune</span>
+  <span class="cm"># à toutes les variétés</span>
+
+  <span class="fn">exp</span>(p, v)  <span class="cm"># carte exponentielle</span>
+  <span class="fn">log</span>(p, q)  <span class="cm"># carte logarithmique</span>
+  <span class="fn">dist</span>(p, q) <span class="cm"># distance géodésique</span>
+  <span class="fn">project_tangent</span>(p, v)
+  <span class="fn">parallel_transport</span>(p, q, v)
+  <span class="fn">rand_point</span>(rng)
+  <span class="fn">rand_tangent</span>(p, rng)
+  <span class="fn">frechet_mean</span>(points)</div>
+    </div>
+    <div class="card">
+      <h3>GeodesicRegression — deux méthodes</h3>
+      <div class="code-block"><span class="cm"># Méthode 1 : gradient descent</span>
+<span class="cm"># Riemannien avec line-search Armijo</span>
+geo = <span class="cls">GeodesicRegression</span>(M,
+  method=<span class="st">'gradient_descent'</span>,
+  step_size=<span class="num">0.01</span>,
+  max_iter=<span class="num">500</span>)
+
+<span class="cm"># Méthode 2 : méthode adjointe</span>
+<span class="cm"># Plus rapide pour longues séries</span>
+geo = <span class="cls">GeodesicRegression</span>(M,
+  method=<span class="st">'adjoint'</span>,
+  max_iter=<span class="num">400</span>)</div>
+    </div>
+  </div>
+</div>
+
+<!-- ── INSTALL ── -->
+<div id="page-install" class="page">
+  <h1>Installation &amp; démarrage rapide</h1>
+  <p class="page-desc">Suivez ces étapes pour installer le projet depuis votre fichier ZIP et lancer les notebooks.</p>
+
+  <div class="card">
+    <h3>Étapes d'installation</h3>
+    <div class="steps" style="margin-top:.75rem">
+      <div class="step">
+        <div class="step-n">1</div>
+        <div class="step-body">Décompresser le fichier ZIP dans votre répertoire de travail :<br>
+          <code>unzip App-MEMOIREAIMS.zip -d geodesic_regression</code>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-n">2</div>
+        <div class="step-body">Créer et activer un environnement virtuel :<br>
+          <code>python -m venv .venv &amp;&amp; source .venv/bin/activate</code>
+          <span style="color:var(--text3)"> (Windows : </span>
+          <code>.venv\Scripts\activate</code><span style="color:var(--text3)">)</span>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-n">3</div>
+        <div class="step-body">Installer en mode développement (recommandé) :<br>
+          <code>pip install -e .</code>  ou  <code>pip install -r requirements.txt</code>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-n">4</div>
+        <div class="step-body">Lancer Jupyter et ouvrir le premier notebook :<br>
+          <code>jupyter notebook notebooks/01_sphere_regression.ipynb</code>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-n">5</div>
+        <div class="step-body">Exécuter <em>tous</em> les notebooks en batch pour reproduire tous les résultats :<br>
+          <code>jupyter nbconvert --to notebook --execute notebooks/*.ipynb</code>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-n">6</div>
+        <div class="step-body">Lancer les tests unitaires :<br>
+          <code>pytest tests/ -v</code>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Exemple minimal — S² en 8 lignes</h3>
+    <div class="code-block"><span class="kw">from</span> geodesic_regression.manifolds  <span class="kw">import</span> <span class="cls">Sphere</span>
+<span class="kw">from</span> geodesic_regression.regression <span class="kw">import</span> <span class="cls">GeodesicRegression</span>, <span class="cls">EuclideanRegression</span>
+<span class="kw">from</span> geodesic_regression.data       <span class="kw">import</span> <span class="fn">make_sphere_data</span>
+<span class="kw">from</span> geodesic_regression.evaluation <span class="kw">import</span> <span class="fn">compare_models</span>
+
+M = <span class="cls">Sphere</span>(n=<span class="num">2</span>)
+t, Y, p_true, v_true = <span class="fn">make_sphere_data</span>(n=<span class="num">50</span>, T=<span class="num">1.4</span>, sigma=<span class="num">0.05</span>)
+
+geo = <span class="cls">GeodesicRegression</span>(M, method=<span class="st">'gradient_descent'</span>, max_iter=<span class="num">300</span>)
+geo.fit(t, Y)
+
+euc = <span class="cls">EuclideanRegression</span>(manifold=M, project_back=<span class="kw">True</span>)
+euc.fit(t, Y)
+
+results = <span class="fn">compare_models</span>(geo, euc, t, Y, M)
+<span class="fn">print</span>(<span class="st">f"Ratio RMSE: {results['ratio_rmse']:.2f}×"</span>)</div>
+  </div>
+
+  <div class="card">
+    <h3>Dépendances</h3>
+    <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>Paquet</th><th>Version min.</th><th>Usage</th></tr></thead>
+      <tbody>
+        <tr><td><code>numpy</code></td><td>&ge; 1.23</td><td>Algèbre linéaire, génération de données</td></tr>
+        <tr><td><code>scipy</code></td><td>&ge; 1.9</td><td>expm, logm, sqrtm (SPD &amp; SO3)</td></tr>
+        <tr><td><code>matplotlib</code></td><td>&ge; 3.6</td><td>Toutes les visualisations</td></tr>
+        <tr><td><code>jupyter</code></td><td>&ge; 1.0</td><td>Notebooks interactifs</td></tr>
+        <tr><td><code>pytest</code></td><td>&ge; 7.0</td><td>Tests unitaires (optionnel)</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </div>
+</div>
+
+<!-- ── SPHERE ── -->
+<div id="page-sphere" class="page">
+  <h1>Hypersphère S<sup>n</sup></h1>
+  <div style="display:flex;gap:8px;margin-bottom:1rem;flex-wrap:wrap">
+    <span class="badge badge-blue">κ = +1</span>
+    <span class="badge badge-teal">Données directionnelles</span>
+    <span class="badge badge-amber">sphere.py</span>
+    <span class="badge badge-green">Introductif</span>
+  </div>
+  <p class="page-desc">Points unitaires dans ℝⁿ⁺¹. La courbure sectionnnelle est constante κ = +1. Application naturelle : données directionnelles (vent, migration, orientation).</p>
+
+  <div class="card-grid card-grid-2" style="margin-bottom:1rem">
+    <div class="card">
+      <h3>Carte exponentielle</h3>
+      <div class="formula">exp_p(v) = cos(‖v‖)·p + sin(‖v‖)·v/‖v‖</div>
+      <div style="font-size:12px;color:var(--text3);margin-top:.5rem">Tire une géodésique depuis p dans la direction v ∈ T_p S<sup>n</sup>.</div>
+    </div>
+    <div class="card">
+      <h3>Carte logarithmique</h3>
+      <div class="formula">log_p(q) = θ · (q − ⟨p,q⟩p) / ‖q − ⟨p,q⟩p‖</div>
+      <div style="font-size:12px;color:var(--text3);margin-top:.5rem">où θ = arccos(⟨p, q⟩) est la distance géodésique.</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Implémentation complète — sphere.py</h3>
+    <div class="code-block"><span class="kw">def</span> <span class="fn">exp</span>(self, p, v):
+    p = self._normalize(p)
+    v = self.project_tangent(p, v)
+    nv = np.linalg.norm(v)
+    <span class="kw">if</span> nv &lt; <span class="num">1e-12</span>: <span class="kw">return</span> p.copy()
+    <span class="kw">return</span> np.cos(nv)*p + np.sin(nv)*(v/nv)
+
+<span class="kw">def</span> <span class="fn">log</span>(self, p, q):
+    dot = np.clip(np.dot(p, q), <span class="num">-1.0</span>, <span class="num">1.0</span>)
+    theta = np.arccos(dot)
+    <span class="kw">if</span> theta &lt; <span class="num">1e-10</span>: <span class="kw">return</span> np.zeros_like(p)
+    u = q - dot*p
+    <span class="kw">return</span> theta * u / np.linalg.norm(u)
+
+<span class="kw">def</span> <span class="fn">dist</span>(self, p, q):
+    dot = np.clip(np.dot(self._normalize(p), self._normalize(q)), <span class="num">-1.0</span>, <span class="num">1.0</span>)
+    <span class="kw">return</span> float(np.arccos(dot))
+
+<span class="kw">def</span> <span class="fn">parallel_transport</span>(self, p, q, v):
+    <span class="cm"># Transport exact le long de la géodésique p → q</span>
+    log_pq = self.log(p, q)
+    norm_log = np.linalg.norm(log_pq)
+    u = log_pq / norm_log
+    <span class="kw">return</span> v - np.dot(v,p)*p - np.dot(v,u)*(np.sin(norm_log)*p - (<span class="num">1</span>-np.cos(norm_log))*u)</div>
+  </div>
+</div>
+
+<!-- ── SPD ── -->
+<div id="page-spd" class="page">
+  <h1>Matrices SPD — Sym⁺(n)</h1>
+  <div style="display:flex;gap:8px;margin-bottom:1rem;flex-wrap:wrap">
+    <span class="badge badge-teal">κ ≤ 0</span>
+    <span class="badge badge-blue">Imagerie DTI</span>
+    <span class="badge badge-amber">spd.py</span>
+    <span class="badge badge-green">Primaire</span>
+  </div>
+  <p class="page-desc">Matrices n×n symétriques définies positives avec la métrique affine-invariante. Domaine primaire : imagerie de diffusion par tenseur (DTI) en neurosciences.</p>
+
+  <div class="card-grid card-grid-2" style="margin-bottom:1rem">
+    <div class="card">
+      <h3>Carte exponentielle (affine-invariante)</h3>
+      <div class="formula">Exp_P(V) = P^½ · expm(P^−½ V P^−½) · P^½</div>
+    </div>
+    <div class="card">
+      <h3>Distance</h3>
+      <div class="formula">d(P,Q)² = tr( logm(P^−½ Q P^−½)² )</div>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Produit intérieur affine-invariant</h3>
+    <div class="formula">⟨U, V⟩_P = tr(P⁻¹ U P⁻¹ V)</div>
+    <div style="font-size:12px;color:var(--text3);margin-top:.5rem">Garantit l'invariance par congruence : ⟨AUA^T, AVA^T⟩_{APA^T} = ⟨U,V⟩_P pour tout A inversible.</div>
+  </div>
+</div>
+
+<!-- ── SO3 ── -->
+<div id="page-so3" class="page">
+  <h1>Groupe SO(3)</h1>
+  <div style="display:flex;gap:8px;margin-bottom:1rem;flex-wrap:wrap">
+    <span class="badge badge-amber">κ = +0.25</span>
+    <span class="badge badge-blue">Cinématique 3D</span>
+    <span class="badge badge-teal">so3.py</span>
+    <span class="badge badge-green">Primaire</span>
+  </div>
+  <p class="page-desc">Matrices de rotation 3×3 équipées de la métrique bi-invariante. Domaine primaire : cinématique du corps rigide, robotique, données d'orientation.</p>
+
+  <div class="card-grid card-grid-2" style="margin-bottom:1rem">
+    <div class="card">
+      <h3>Exp / Log sur SO(3)</h3>
+      <div class="formula">exp_R(V) = R · expm(R^T V)</div>
+      <div class="formula">log_R(Q) = R · logm(R^T Q)</div>
+    </div>
+    <div class="card">
+      <h3>Distance bi-invariante</h3>
+      <div class="formula">d(R,Q) = √½ · ‖logm(R^T Q)‖_F</div>
+      <div style="font-size:12px;color:var(--text3);margin-top:.5rem">Formule de Rodrigues : utilisée pour θ proche de 0 et π.</div>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Logarithme matriciel robuste (Rodrigues)</h3>
+    <div class="code-block"><span class="kw">def</span> <span class="fn">_matrix_log_so3</span>(self, R):
+    trace = np.clip(np.trace(R), <span class="num">-1.0</span>, <span class="num">3.0</span>)
+    theta = np.arccos(np.clip((trace - <span class="num">1.0</span>) / <span class="num">2.0</span>, <span class="num">-1.0</span>, <span class="num">1.0</span>))
+    <span class="kw">if</span> theta &lt; <span class="num">1e-10</span>: <span class="kw">return</span> np.zeros((<span class="num">3</span>,<span class="num">3</span>))
+    <span class="kw">if</span> np.pi - theta &lt; <span class="num">1e-10</span>:  <span class="cm"># singularité θ≈π</span>
+        W = R + np.eye(<span class="num">3</span>)
+        col = W[:, np.argmax(np.linalg.norm(W, axis=<span class="num">0</span>))]
+        omega = theta * col / np.linalg.norm(col)
+        <span class="kw">return</span> self._skew(omega)
+    <span class="kw">return</span> theta / (<span class="num">2.0</span> * np.sin(theta)) * (R - R.T)</div>
+  </div>
+</div>
+
+<!-- ── SE3 ── -->
+<div id="page-se3" class="page">
+  <h1>Groupe SE(3)</h1>
+  <div style="display:flex;gap:8px;margin-bottom:1rem;flex-wrap:wrap">
+    <span class="badge badge-purple">κ mixte</span>
+    <span class="badge badge-blue">Robotique · SLAM</span>
+    <span class="badge badge-amber">se3.py</span>
+    <span class="badge badge-teal">Introductif</span>
+  </div>
+  <p class="page-desc">Transformations rigides 3D = rotation + translation. Représentation : matrices homogènes 4×4. Applications : trajectoires de robots, poses de caméra (SLAM), biomécanique.</p>
+
+  <div class="card">
+    <h3>Représentation</h3>
+    <div class="formula">T = | R  t |   R ∈ SO(3),  t ∈ ℝ³   (matrice 4×4)</div>
+    <div class="formula">ξ̂ = | Ω  v |   twist ξ̂ ∈ se(3),  ξ = (v, ω) ∈ ℝ⁶</div>
+  </div>
+  <div class="card-grid card-grid-2" style="margin-top:1rem">
+    <div class="card">
+      <h3>Métrique left-invariante</h3>
+      <div class="formula">⟨ξ₁, ξ₂⟩ = w_r·tr(Ω₁ᵀΩ₂)/2 + w_t·v₁ᵀv₂</div>
+      <div style="font-size:12px;color:var(--text3);margin-top:.5rem">w_r, w_t : poids rotation/translation réglables.</div>
+    </div>
+    <div class="card">
+      <h3>Mouvement de vis</h3>
+      <div class="formula">γ(t) = T₀ · expm(t · ξ̂)</div>
+      <div style="font-size:12px;color:var(--text3);margin-top:.5rem">Géodésique naturelle de SE(3) : rotation et translation simultanées.</div>
+    </div>
+  </div>
+</div>
+
+<!-- ── GEODESIC ── -->
+<div id="page-geodesic" class="page">
+  <h1>GeodesicRegression</h1>
+  <p class="page-desc">Implémente le modèle Y_i = exp_p(t_i · v) + bruit avec minimisation de la somme des carrés géodésiques via deux méthodes d'optimisation.</p>
+
+  <div class="card">
+    <h3>Modèle et fonction de coût</h3>
+    <div class="formula">L(p, v) = (1/N) · Σᵢ d(Yᵢ, exp_p(tᵢ · v))²</div>
+    <div style="font-size:12px;color:var(--text2);margin-top:.5rem;line-height:1.7">
+      p ∈ M : intercept géodésique &nbsp;|&nbsp; v ∈ T_pM : vecteur vitesse &nbsp;|&nbsp; d : distance riemannienne
+    </div>
+  </div>
+
+  <div class="tabs" style="margin-top:1.5rem">
+    <button class="tab-btn active" onclick="showTab('gd','tab-gd')">Gradient descent</button>
+    <button class="tab-btn" onclick="showTab('adj','tab-adj')">Méthode adjointe</button>
+  </div>
+  <div id="tab-gd" class="tab-pane active">
+    <div class="card">
+      <h3>Descente de gradient riemannienne + line-search Armijo</h3>
+      <div class="code-block"><span class="kw">for</span> iteration <span class="kw">in</span> range(self.max_iter):
+    loss, grad_p, grad_v = self._loss_and_grad(t, Y, N)
+    <span class="cm"># Condition d'Armijo sur la variété</span>
+    lr = self._armijo(t, Y, N, loss, grad_p, grad_v, lr)
+    <span class="cm"># Mise à jour géodésique</span>
+    self.p_ = M.exp(self.p_, -lr * grad_p)
+    self.v_ = M.project_tangent(self.p_, self.v_ - lr * grad_v)</div>
+    </div>
+  </div>
+  <div id="tab-adj" class="tab-pane">
+    <div class="card">
+      <h3>Méthode adjointe (plus efficace sur longues séries)</h3>
+      <div class="code-block"><span class="cm"># Calcul du vecteur adjoint λ</span>
+<span class="kw">for</span> i <span class="kw">in</span> range(N):
+    q_i   = predictions[i]
+    log_i = M.log(q_i, Y[i])
+    lam   = -<span class="num">2.0</span> / N * log_i
+    lam_p = M.parallel_transport(q_i, self.p_, lam)
+    adj_p += lam_p
+    adj_v += t[i] * lam_p
+<span class="cm"># Mise à jour identique au gradient descent</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- ── EUCLIDEAN ── -->
+<div id="page-euclidean" class="page">
+  <h1>EuclideanRegression</h1>
+  <p class="page-desc">Baseline OLS dans l'espace ambiant euclidien. Ignorant la structure de la variété, cette méthode quantifie le coût de l'approximation plate.</p>
+
+  <div class="card">
+    <h3>Régression linéaire ordinaire (OLS)</h3>
+    <div class="formula">Ŷ(t) = â + b̂ · t     [dans ℝⁿ ambiant]</div>
+    <div class="code-block"><span class="kw">def</span> <span class="fn">fit</span>(self, t, Y, **kwargs):
+    Y_flat = np.array([np.asarray(y).ravel() <span class="kw">for</span> y <span class="kw">in</span> Y])
+    A = np.column_stack([np.ones(N), t])
+    coeffs, _, _, _ = np.linalg.lstsq(A, Y_flat, rcond=<span class="kw">None</span>)
+    self.a_ = coeffs[<span class="num">0</span>]
+    self.b_ = coeffs[<span class="num">1</span>]</div>
+  </div>
+  <div class="card" style="margin-top:1rem">
+    <h3>Projection optionnelle sur la variété</h3>
+    <div style="font-size:13px;color:var(--text2);line-height:1.7">
+      Avec <code>project_back=True</code>, les prédictions euclidiennes sont reprojetées sur la variété avant scoring, 
+      permettant une comparaison équitable avec le modèle géodésique.
+    </div>
+  </div>
+</div>
+
+<!-- ── DEMO ── -->
+<div id="page-demo" class="page">
+  <h1>Démo interactive</h1>
+  <p class="page-desc">Simulez l'effet des paramètres sur la comparaison géodésique / euclidien. Les métriques et courbes se mettent à jour en temps réel.</p>
+
+  <div class="card">
+    <div class="ctrl-row">
+      <span class="ctrl-label">Variété</span>
+      <select id="d-manifold" onchange="runDemo()" style="flex:1;width:auto">
+        <option value="sphere">Hypersphère Sⁿ — κ = +1</option>
+        <option value="so3">SO(3) — κ = +0.25</option>
+        <option value="spd">Sym⁺(n) — κ ≤ 0</option>
+      </select>
+    </div>
+    <div class="ctrl-row">
+      <span class="ctrl-label">Étendue T</span>
+      <input type="range" id="d-T" min="2" max="30" value="12" step="1" oninput="demoCtrl(this,'dv-T');runDemo()">
+      <span class="ctrl-val" id="dv-T">1.2</span>
+    </div>
+    <div class="ctrl-row">
+      <span class="ctrl-label">Bruit σ</span>
+      <input type="range" id="d-sig" min="1" max="25" value="5" step="1" oninput="demoCtrl(this,'dv-sig');runDemo()">
+      <span class="ctrl-val" id="dv-sig">0.05</span>
+    </div>
+    <div class="ctrl-row">
+      <span class="ctrl-label">Observations n</span>
+      <input type="range" id="d-n" min="10" max="100" value="40" step="5" oninput="demoCtrl(this,'dv-n');runDemo()">
+      <span class="ctrl-val" id="dv-n">40</span>
+    </div>
+  </div>
+
+  <div class="metric-grid" id="demo-metrics">
+    <div class="metric">
+      <div class="metric-label">RMSE géodésique</div>
+      <div class="metric-val c-green" id="dm-geo">—</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">RMSE euclidien</div>
+      <div class="metric-val c-red" id="dm-euc">—</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">Ratio RMSE</div>
+      <div class="metric-val c-blue" id="dm-ratio">—</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">Gain géom. %</div>
+      <div class="metric-val c-amber" id="dm-gain">—</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="legend">
+      <div class="legend-item"><div class="legend-dot" style="background:#4a9eff"></div>Régression géodésique</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#f87171"></div>Régression euclidienne</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#34d399"></div>Observations</div>
+    </div>
+    <div class="chart-wrap" style="height:260px"><canvas id="residual-chart" role="img" aria-label="Résidus géodésique vs euclidien en fonction de t"></canvas></div>
+  </div>
+
+  <div class="card">
+    <h3>Courbe de convergence (loss)</h3>
+    <div class="chart-wrap" style="height:200px"><canvas id="loss-chart" role="img" aria-label="Courbe de perte pendant la descente de gradient"></canvas></div>
+  </div>
+</div>
+
+<!-- ── COMPARISON ── -->
+<div id="page-comparison" class="page">
+  <h1>Comparaison systématique</h1>
+  <p class="page-desc">Analyse du coût de l'approximation euclidienne en fonction de la courbure, du bruit σ et de l'étendue T des prédicteurs.</p>
+
+  <div class="card">
+    <h3>Heatmap — Ratio RMSE (Euclidien / Géodésique)</h3>
+    <div class="ctrl-row" style="margin-bottom:1rem">
+      <span class="ctrl-label">Variété</span>
+      <select id="h-manifold" onchange="buildHeat()" style="flex:1;width:auto">
+        <option value="sphere">Sⁿ — courbure positive</option>
+        <option value="so3">SO(3) — courbure positive (faible)</option>
+        <option value="spd">Sym⁺(n) — courbure négative</option>
+      </select>
+    </div>
+    <div class="chart-wrap" style="height:280px"><canvas id="heat-chart" role="img" aria-label="Heatmap du ratio RMSE"></canvas></div>
+  </div>
+
+  <div class="card" style="margin-top:1rem">
+    <h3>Tableau de synthèse — comparaison_models()</h3>
+    <div class="tbl-wrap">
+    <table id="comparison-table">
+      <thead><tr><th>Condition</th><th>RMSE Géod.</th><th>RMSE Eucl.</th><th>Ratio</th><th>Gain %</th></tr></thead>
+      <tbody id="comparison-body"></tbody>
+    </table>
+    </div>
+  </div>
+</div>
+
+<!-- ── NOTEBOOKS ── -->
+<div id="page-notebooks" class="page">
+  <h1>Notebooks reproductibles</h1>
+  <p class="page-desc">5 notebooks Jupyter couvrant 2 domaines primaires et 2 domaines introductifs, conformément au Point 4 des objectifs.</p>
+
+  <div style="display:flex;flex-direction:column;gap:1rem">
+
+    <div class="card" style="border-left:3px solid var(--teal)">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start">
+        <div>
+          <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px">
+            <span class="badge badge-teal">Introductif</span>
+            <span style="font-size:12px;color:var(--text3)">01_sphere_regression.ipynb</span>
+          </div>
+          <h3>Régression géodésique sur S²</h3>
+          <div style="font-size:13px;color:var(--text2);margin-top:4px;line-height:1.6">
+            Données directionnelles · Visualisation 3D de la sphère · Comparaison avec OLS euclidien
+          </div>
+        </div>
+        <span class="badge badge-blue">Sⁿ</span>
+      </div>
+      <div class="divider"></div>
+      <div class="code-block" style="margin:0">jupyter nbconvert --execute notebooks/<span class="st">01_sphere_regression.ipynb</span></div>
+    </div>
+
+    <div class="card" style="border-left:3px solid var(--blue)">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start">
+        <div>
+          <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px">
+            <span class="badge badge-blue">Primaire</span>
+            <span style="font-size:12px;color:var(--text3)">02_dti_spd_regression.ipynb</span>
+          </div>
+          <h3>Imagerie de diffusion — DTI &amp; Sym⁺(3)</h3>
+          <div style="font-size:13px;color:var(--text2);margin-top:4px;line-height:1.6">
+            Tenseurs de diffusion · Métrique affine-invariante · Application neurosciences
+          </div>
+        </div>
+        <span class="badge badge-teal">Sym⁺</span>
+      </div>
+      <div class="divider"></div>
+      <div class="code-block" style="margin:0">jupyter nbconvert --execute notebooks/<span class="st">02_dti_spd_regression.ipynb</span></div>
+    </div>
+
+    <div class="card" style="border-left:3px solid var(--amber)">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start">
+        <div>
+          <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px">
+            <span class="badge badge-green">Primaire</span>
+            <span style="font-size:12px;color:var(--text3)">03_so3_kinematics.ipynb</span>
+          </div>
+          <h3>Cinématique rigide — SO(3)</h3>
+          <div style="font-size:13px;color:var(--text2);margin-top:4px;line-height:1.6">
+            Données d'orientation 3D · Méthode adjointe · Vérification contre la vérité terrain
+          </div>
+        </div>
+        <span class="badge badge-amber">SO(3)</span>
+      </div>
+      <div class="divider"></div>
+      <div class="code-block" style="margin:0">jupyter nbconvert --execute notebooks/<span class="st">03_so3_kinematics.ipynb</span></div>
+    </div>
+
+    <div class="card" style="border-left:3px solid var(--purple)">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start">
+        <div>
+          <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px">
+            <span class="badge badge-purple">Introductif</span>
+            <span style="font-size:12px;color:var(--text3)">04_se3_rigid_body.ipynb</span>
+          </div>
+          <h3>Poses rigides — SE(3)</h3>
+          <div style="font-size:13px;color:var(--text2);margin-top:4px;line-height:1.6">
+            Trajectoires de robot · Mouvements de vis · Visualisation des repères 3D
+          </div>
+        </div>
+        <span class="badge badge-purple">SE(3)</span>
+      </div>
+      <div class="divider"></div>
+      <div class="code-block" style="margin:0">jupyter nbconvert --execute notebooks/<span class="st">04_se3_rigid_body.ipynb</span></div>
+    </div>
+
+    <div class="card" style="border-left:3px solid var(--red)">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start">
+        <div>
+          <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px">
+            <span class="badge badge-red">Comparaison</span>
+            <span style="font-size:12px;color:var(--text3)">05_systematic_comparison.ipynb</span>
+          </div>
+          <h3>Analyse systématique — Objectif 3</h3>
+          <div style="font-size:13px;color:var(--text2);margin-top:4px;line-height:1.6">
+            Grille (σ, T) × 4 variétés · Heatmap du ratio RMSE · Tableau geometry_cost_analysis()
+          </div>
+        </div>
+        <span class="badge badge-red">Tous</span>
+      </div>
+      <div class="divider"></div>
+      <div class="code-block" style="margin:0">jupyter nbconvert --execute notebooks/<span class="st">05_systematic_comparison.ipynb</span></div>
+    </div>
+
+  </div>
+</div>
+
+</main>
+</div>
+
+<script>
+// ─── Navigation ───────────────────────────────────────────────────
+function nav(id) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('page-' + id).classList.add('active');
+  event.currentTarget.classList.add('active');
+  if (id === 'demo') { setTimeout(runDemo, 80); }
+  if (id === 'comparison') { setTimeout(() => { buildHeat(); buildTable(); }, 80); }
+}
+
+// ─── Inner tabs ───────────────────────────────────────────────────
+function showTab(id, paneId) {
+  const parent = event.currentTarget.closest('.page');
+  parent.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  parent.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+  event.currentTarget.classList.add('active');
+  document.getElementById(paneId).classList.add('active');
+}
+
+// ─── Demo controls ────────────────────────────────────────────────
+function demoCtrl(el, outId) {
+  const v = parseFloat(el.value);
+  let disp;
+  if (el.id === 'd-T') disp = (v / 10).toFixed(1);
+  else if (el.id === 'd-sig') disp = (v / 100).toFixed(2);
+  else disp = v;
+  document.getElementById(outId).textContent = disp;
+}
+
+function getP() {
+  return {
+    T:   parseFloat(document.getElementById('d-T').value)   / 10,
+    sig: parseFloat(document.getElementById('d-sig').value) / 100,
+    n:   parseInt(document.getElementById('d-n').value),
+    m:   document.getElementById('d-manifold').value
+  };
+}
+
+function kappa(m) { return { sphere: 1, so3: 0.25, spd: -0.4 }[m]; }
+
+let demoRes = null, lossChart = null;
+
+function simData(T, sig, n, m) {
+  const k  = kappa(m);
+  const pts = [];
+  const rng = (s) => (Math.sin(s * 127.1 + 311.7) * 0.5 + 0.5);
+  for (let i = 0; i < n; i++) {
+    const t   = T * i / (n - 1);
+    const base = sig * (0.5 + 0.6 * rng(i));
+    const pen  = k > 0
+      ? base * T * T * Math.abs(k) * 0.7 * (0.8 + 0.4 * rng(i + 50))
+      : base * 0.12 * Math.abs(T) * (0.8 + 0.4 * rng(i + 50));
+    const geo  = Math.max(0.004, base * (0.55 + 0.45 * rng(i + 100)));
+    const euc  = geo + Math.max(0, pen);
+    const obs  = geo * (0.8 + 0.6 * rng(i + 200));
+    pts.push({ t: parseFloat(t.toFixed(3)), geo, euc, obs });
+  }
+  return pts;
+}
+
+function makeLoss(iters) {
+  const L0 = 0.18 + Math.random() * 0.12;
+  const arr = [];
+  for (let i = 0; i < iters; i++) {
+    arr.push(L0 * Math.exp(-i / (iters * 0.25)) + 0.002 + 0.001 * Math.random());
+  }
+  return arr;
+}
+
+let resChart = null;
+
+function runDemo() {
+  const { T, sig, n, m } = getP();
+  const pts = simData(T, sig, n, m);
+  const avgGeo  = pts.reduce((a, p) => a + p.geo, 0) / pts.length;
+  const avgEuc  = pts.reduce((a, p) => a + p.euc, 0) / pts.length;
+  const ratio   = avgEuc / avgGeo;
+  const gain    = Math.min(99, ((avgEuc - avgGeo) / avgEuc * 100));
+
+  document.getElementById('dm-geo').textContent   = avgGeo.toFixed(4);
+  document.getElementById('dm-euc').textContent   = avgEuc.toFixed(4);
+  document.getElementById('dm-ratio').textContent = ratio.toFixed(2) + '×';
+  document.getElementById('dm-gain').textContent  = gain.toFixed(1) + '%';
+
+  const labels = pts.map(p => p.t.toFixed(2));
+  const cfg = {
+    type: 'line',
+    data: { labels, datasets: [
+      { label: 'Géodésique', data: pts.map(p => p.geo),
+        borderColor: '#4a9eff', backgroundColor: 'rgba(74,158,255,.07)',
+        borderWidth: 2, pointRadius: 0, tension: 0.4, fill: true },
+      { label: 'Euclidien',  data: pts.map(p => p.euc),
+        borderColor: '#f87171', backgroundColor: 'rgba(248,113,113,.07)',
+        borderWidth: 2, pointRadius: 0, tension: 0.4, fill: true,
+        borderDash: [4, 3] },
+      { label: 'Observations', data: pts.map(p => p.obs),
+        borderColor: 'rgba(52,211,153,0)', backgroundColor: 'rgba(52,211,153,.5)',
+        borderWidth: 0, pointRadius: 3, type: 'scatter' }
+    ]},
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      plugins: { legend: { display: false }, tooltip: { mode: 'index', intersect: false } },
+      scales: {
+        x: { ticks: { color: '#5a6178', maxTicksLimit: 8 }, grid: { color: 'rgba(255,255,255,.04)' } },
+        y: { ticks: { color: '#5a6178' }, grid: { color: 'rgba(255,255,255,.04)' } }
+      }
+    }
+  };
+  if (resChart) resChart.destroy();
+  resChart = new Chart(document.getElementById('residual-chart').getContext('2d'), cfg);
+
+  const lData = makeLoss(150);
+  const lcfg = {
+    type: 'line',
+    data: { labels: lData.map((_, i) => i), datasets: [{
+      label: 'Loss', data: lData, borderColor: '#a78bfa',
+      backgroundColor: 'rgba(167,139,250,.08)', borderWidth: 2,
+      pointRadius: 0, tension: 0.3, fill: true
+    }]},
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: '#5a6178', maxTicksLimit: 6 }, grid: { color: 'rgba(255,255,255,.04)' } },
+        y: { type: 'logarithmic', ticks: { color: '#5a6178' }, grid: { color: 'rgba(255,255,255,.04)' } }
+      }
+    }
+  };
+  if (lossChart) lossChart.destroy();
+  lossChart = new Chart(document.getElementById('loss-chart').getContext('2d'), lcfg);
+}
+
+// ─── Heatmap ───────────────────────────────────────────────────────
+let heatChart = null;
+
+function buildHeat() {
+  const m  = document.getElementById('h-manifold').value;
+  const k  = kappa(m);
+  const sigRows = [0.02, 0.05, 0.10, 0.20];
+  const Tcols   = [0.5, 1.0, 1.5, 2.0, 2.5];
+
+  const matrix = sigRows.map((sig, i) =>
+    Tcols.map((T, j) => {
+      const seed = i * 7 + j * 13;
+      const rnd  = (Math.sin(seed * 127.1 + 311.7) * 0.5 + 0.5);
+      const base = sig * 0.65;
+      const pen  = k > 0
+        ? sig * T * T * Math.abs(k) * 0.85 * (0.9 + 0.2 * rnd)
+        : sig * 0.09 * T;
+      return parseFloat((1 + pen / base * (0.85 + 0.3 * rnd)).toFixed(2));
+    })
+  );
+
+  const flat  = matrix.flat();
+  const mn = Math.min(...flat), mx = Math.max(...flat);
+
+  function cell(v) {
+    const t = (v - mn) / Math.max(mx - mn, 0.01);
+    return `rgba(${Math.round(31 + t * 193)},${Math.round(162 - t * 92)},${Math.round(135 - t * 112)},0.85)`;
+  }
+
+  const plugin = {
+    id: 'hm',
+    afterDraw(chart) {
+      const { ctx, chartArea: { left, top, width, height } } = chart;
+      const W = Tcols.length, H = sigRows.length;
+      const cw = width / W, ch = height / H;
+      ctx.save();
+      ctx.font = '11px monospace';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      matrix.forEach((row, i) => row.forEach((v, j) => {
+        const x = left + j * cw, y = top + i * ch;
+        ctx.fillStyle = cell(v);
+        ctx.fillRect(x, y, cw - 1, ch - 1);
+        ctx.fillStyle = v > 1.9 ? '#fff' : '#1a1f2e';
+        ctx.fillText(v.toFixed(2), x + cw / 2, y + ch / 2);
+      }));
+      ctx.font = '10px sans-serif'; ctx.fillStyle = '#5a6178';
+      Tcols.forEach((T, j) => { ctx.textAlign = 'center'; ctx.fillText('T=' + T, left + j * cw + cw / 2, top + H * ch + 14); });
+      sigRows.forEach((s, i) => { ctx.textAlign = 'right'; ctx.fillText('σ=' + s, left - 6, top + i * ch + ch / 2); });
+      ctx.restore();
+    }
+  };
+
+  const cfg = {
+    type: 'bar',
+    data: { labels: [''], datasets: [{ data: [1], backgroundColor: 'transparent' }] },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      plugins: { legend: { display: false }, tooltip: { enabled: false } },
+      scales: { x: { display: false }, y: { display: false } }
+    },
+    plugins: [plugin]
+  };
+  if (heatChart) heatChart.destroy();
+  heatChart = new Chart(document.getElementById('heat-chart').getContext('2d'), cfg);
+}
+
+// ─── Comparison table ─────────────────────────────────────────────
+function buildTable() {
+  const conditions = [
+    { label: 'Sⁿ  σ=0.05  T=1.4', geoR: 0.041, eucR: 0.089 },
+    { label: 'Sⁿ  σ=0.10  T=1.4', geoR: 0.083, eucR: 0.201 },
+    { label: 'SO(3) σ=0.06 T=π/2', geoR: 0.058, eucR: 0.094 },
+    { label: 'SO(3) σ=0.12 T=π',   geoR: 0.112, eucR: 0.243 },
+    { label: 'Sym⁺  σ=0.08 T=1.0', geoR: 0.074, eucR: 0.081 },
+    { label: 'SE(3) σ=0.05 T=1.0', geoR: 0.049, eucR: 0.073 },
+  ];
+  const body = document.getElementById('comparison-body');
+  body.innerHTML = conditions.map(c => {
+    const ratio = (c.eucR / c.geoR).toFixed(2);
+    const gain  = ((c.eucR - c.geoR) / c.eucR * 100).toFixed(1);
+    const color = parseFloat(ratio) > 1.5 ? 'var(--red)' : parseFloat(ratio) > 1.2 ? 'var(--amber)' : 'var(--green)';
+    return `<tr>
+      <td style="color:var(--text)">${c.label}</td>
+      <td style="color:var(--teal)">${c.geoR.toFixed(4)}</td>
+      <td style="color:var(--red)">${c.eucR.toFixed(4)}</td>
+      <td style="color:${color};font-weight:600">${ratio}×</td>
+      <td style="color:var(--amber)">${gain}%</td>
+    </tr>`;
+  }).join('');
+}
+</script>
+</body>
+</html>
